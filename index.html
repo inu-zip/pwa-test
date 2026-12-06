@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JS Editor</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#1d2733">
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1c2430; --muted: #6b7686;
+    --line: #dde1e7; --accent: #1f6feb; --accent-ink: #ffffff;
+    --err: #c62828; --warn: #9a6700; --gutter: #eef0f3;
+    --bar: #1d2733; --bar-ink: #e9edf2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14181e; --panel: #1b2027; --ink: #e3e8ee; --muted: #8b96a5;
+      --line: #2b323c; --accent: #4c8dff; --accent-ink: #0b1220;
+      --err: #ff7b72; --warn: #e3b341; --gutter: #171b21;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex; flex-direction: column;
+    background: var(--bg); color: var(--ink);
+    font: 14px/1.5 system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  header {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    padding: 8px 10px; background: var(--bar); color: var(--bar-ink);
+  }
+  header h1 { font-size: 14px; font-weight: 600; margin: 0 8px 0 2px; letter-spacing: .02em; }
+  header .spacer { flex: 1; }
+  #fileName { font-size: 12px; color: #aab4c2; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button {
+    font: inherit; color: inherit; cursor: pointer;
+    background: transparent; border: 1px solid #3a4756; color: var(--bar-ink);
+    border-radius: 6px; padding: 4px 10px;
+  }
+  button:hover { background: #2a3545; }
+  button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button.run { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button.run:hover { filter: brightness(1.08); }
+  button[hidden] { display: none; }
+
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); }
+  @media (max-width: 720px) { main { grid-template-columns: 1fr; grid-template-rows: 3fr 2fr; } }
+
+  .pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
+  .pane-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 10px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line);
+  }
+  .pane-head button { border-color: var(--line); color: var(--muted); padding: 1px 8px; font-size: 12px; }
+  .pane-head button:hover { background: var(--gutter); }
+
+  .editor { position: relative; flex: 1; min-height: 0; display: flex; }
+  #gutter, #code {
+    font: 13.5px/1.55 ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK JP", monospace;
+    padding: 10px 0; margin: 0;
+  }
+  #gutter {
+    width: 3.2em; flex: none; overflow: hidden; text-align: right; padding-right: 8px;
+    background: var(--gutter); color: var(--muted); user-select: none; white-space: pre;
+  }
+  #code {
+    flex: 1; min-width: 0; resize: none; border: 0; outline-offset: -2px;
+    background: transparent; color: var(--ink); padding-left: 12px; padding-right: 12px;
+    white-space: pre; overflow: auto; tab-size: 2;
+  }
+
+  #console {
+    flex: 1; min-height: 0; overflow: auto; padding: 6px 0;
+    font: 13px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK JP", monospace;
+  }
+  .line { padding: 1px 12px; white-space: pre-wrap; word-break: break-word; border-bottom: 1px solid transparent; }
+  .line.warn { color: var(--warn); }
+  .line.error { color: var(--err); }
+  .line.info { color: var(--accent); }
+  .line.sys { color: var(--muted); font-style: italic; }
+  .empty { padding: 12px; color: var(--muted); font-family: inherit; }
+  #sandbox { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>JS Editor</h1>
+  <button id="run" class="run" title="Ctrl/Cmd + Enter">実行</button>
+  <button id="stop" hidden>停止</button>
+  <button id="open">開く</button>
+  <button id="save" title="Ctrl/Cmd + S">保存</button>
+  <button id="saveAs">名前を付けて保存</button>
+  <button id="new">新規</button>
+  <span class="spacer"></span>
+  <span id="fileName">未保存の下書き</span>
+  <button id="install" hidden>インストール</button>
+</header>
+
+<main>
+  <section class="pane">
+    <div class="pane-head"><span>コード</span><span id="pos">1:1</span></div>
+    <div class="editor">
+      <pre id="gutter" aria-hidden="true">1</pre>
+      <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="JavaScriptコード"></textarea>
+    </div>
+  </section>
+  <section class="pane">
+    <div class="pane-head"><span>コンソール</span><button id="clear">消去</button></div>
+    <div id="console" role="log" aria-live="polite"></div>
+  </section>
+</main>
+
+<iframe id="sandbox" sandbox="allow-scripts" title="実行環境"></iframe>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const code = $('code'), gutter = $('gutter'), consoleEl = $('console');
+  const DRAFT_KEY = 'jsEditor.draft';
+  const SAMPLE = `// Ctrl/Cmd + Enter で実行
+const nums = [1, 2, 3, 4, 5];
+console.log('二乗:', nums.map(n => n ** 2));
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+await wait(300);
+console.log('300ms後に実行されました');
+`;
+
+  /* ---------- editor ---------- */
+  let fileHandle = null, fileName = null, dirty = false;
+
+  function updateGutter() {
+    const n = code.value.split('\n').length;
+    let s = '';
+    for (let i = 1; i <= n; i++) s += i + '\n';
+    gutter.textContent = s;
+    gutter.scrollTop = code.scrollTop;
+  }
+  function updatePos() {
+    const before = code.value.slice(0, code.selectionStart).split('\n');
+    $('pos').textContent = before.length + ':' + (before[before.length - 1].length + 1);
+  }
+  function setTitle() {
+    $('fileName').textContent = (fileName || '未保存の下書き') + (dirty ? ' ●' : '');
+  }
+  function saveDraft() {
+    try { localStorage.setItem(DRAFT_KEY, code.value); } catch {}
+  }
+  code.addEventListener('input', () => {
+    dirty = true; setTitle(); updateGutter(); saveDraft();
+  });
+  code.addEventListener('scroll', () => { gutter.scrollTop = code.scrollTop; });
+  ['keyup', 'click', 'focus'].forEach(e => code.addEventListener(e, updatePos));
+
+  function insert(text, selectBack = 0) {
+    code.focus();
+    if (!document.execCommand('insertText', false, text)) {
+      const s = code.selectionStart, e = code.selectionEnd;
+      code.setRangeText(text, s, e, 'end');
+      code.dispatchEvent(new Event('input'));
+    }
+    if (selectBack) code.selectionStart = code.selectionEnd = code.selectionEnd - selectBack;
+  }
+  const PAIRS = { '(': ')', '[': ']', '{': '}', '"': '"', "'": "'", '`': '`' };
+  code.addEventListener('keydown', e => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key === 'Enter') { e.preventDefault(); run(); return; }
+    if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(false); return; }
+    if (e.isComposing) return;
+    const { selectionStart: s, selectionEnd: en, value: v } = code;
+
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      if (s !== en && v.slice(s, en).includes('\n')) { indentSelection(e.shiftKey); }
+      else if (e.shiftKey) { indentSelection(true); }
+      else insert('  ');
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const lineStart = v.lastIndexOf('\n', s - 1) + 1;
+      const indent = v.slice(lineStart, s).match(/^[ \t]*/)[0];
+      const prev = v[s - 1], next = v[s];
+      if (prev === '{' && next === '}') {
+        insert('\n' + indent + '  \n' + indent, indent.length + 1);
+      } else if (prev === '{' || prev === '(' || prev === '[') {
+        insert('\n' + indent + '  ');
+      } else insert('\n' + indent);
+      return;
+    }
+    if (!mod && !e.altKey && s === en) {
+      if (PAIRS[e.key] && !(e.key === "'" && /\w/.test(v[s - 1] || ''))) {
+        e.preventDefault(); insert(e.key + PAIRS[e.key], 1); return;
+      }
+      if (Object.values(PAIRS).includes(e.key) && v[s] === e.key) {
+        e.preventDefault(); code.selectionStart = code.selectionEnd = s + 1; return;
+      }
+    }
+    if (e.key === 'Backspace' && s === en && PAIRS[v[s - 1]] === v[s]) {
+      e.preventDefault(); code.setSelectionRange(s - 1, s + 1); insert(''); 
+    }
+  });
+  function indentSelection(outdent) {
+    const v = code.value;
+    const start = v.lastIndexOf('\n', code.selectionStart - 1) + 1;
+    let end = code.selectionEnd;
+    const lines = v.slice(start, end).split('\n');
+    const out = lines.map(l => outdent ? l.replace(/^( {1,2}|\t)/, '') : '  ' + l).join('\n');
+    code.setSelectionRange(start, end);
+    insert(out);
+    code.setSelectionRange(start, start + out.length);
+  }
+
+  /* ---------- run ---------- */
+  const sandbox = $('sandbox');
+  const RUNNER = `<!doctype html><meta charset="utf-8"><script>
+(() => {
+  const send = (type, text) => parent.postMessage({ __jsEditor: true, type, text }, '*');
+  const fmt = v => {
+    if (typeof v === 'string') return v;
+    if (v instanceof Error) return v.stack || String(v);
+    if (typeof v === 'function') return v.toString();
+    if (typeof v === 'symbol' || typeof v === 'bigint' || v === undefined) return String(v) + (typeof v === 'bigint' ? 'n' : '');
+    try {
+      const seen = new WeakSet();
+      return JSON.stringify(v, (k, x) => {
+        if (typeof x === 'bigint') return x + 'n';
+        if (x instanceof Map) return { Map: [...x] };
+        if (x instanceof Set) return { Set: [...x] };
+        if (typeof x === 'object' && x !== null) { if (seen.has(x)) return '[Circular]'; seen.add(x); }
+        return x;
+      }, 2);
+    } catch { return String(v); }
+  };
+  for (const k of ['log', 'info', 'warn', 'error', 'debug']) {
+    console[k] = (...a) => send(k === 'debug' ? 'log' : k, a.map(fmt).join(' '));
+  }
+  addEventListener('error', e => { send('error', e.message); e.preventDefault(); });
+  addEventListener('unhandledrejection', e => { send('error', 'Unhandled: ' + fmt(e.reason)); e.preventDefault(); });
+  addEventListener('message', async e => {
+    if (e.source !== parent || !e.data || e.data.__run == null) return;
+    try {
+      const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+      const r = await new AsyncFunction(e.data.__run)();
+      if (r !== undefined) send('result', '← ' + fmt(r));
+    } catch (err) { send('error', fmt(err)); }
+    send('done', '');
+  });
+  send('ready', '');
+})();
+<\/script>`;
+  let running = false, pendingCode = null;
+
+  function print(type, text) {
+    const em = consoleEl.querySelector('.empty'); if (em) em.remove();
+    const d = document.createElement('div');
+    d.className = 'line ' + ({ error: 'error', warn: 'warn', info: 'info', sys: 'sys', result: 'info' }[type] || '');
+    d.textContent = text;
+    const atBottom = consoleEl.scrollHeight - consoleEl.scrollTop - consoleEl.clientHeight < 40;
+    consoleEl.append(d);
+    if (atBottom) consoleEl.scrollTop = consoleEl.scrollHeight;
+  }
+  function setRunning(v) {
+    running = v; $('stop').hidden = !v;
+  }
+  function run() {
+    pendingCode = code.value;
+    sandbox.srcdoc = RUNNER;           // 毎回新しい実行環境を作る
+    print('sys', '▶ 実行 ' + new Date().toLocaleTimeString());
+    setRunning(true);
+  }
+  function stop() {
+    sandbox.srcdoc = '';
+    pendingCode = null;
+    if (running) print('sys', '■ 停止しました');
+    setRunning(false);
+  }
+  window.addEventListener('message', e => {
+    const d = e.data;
+    if (e.source !== sandbox.contentWindow || !d || !d.__jsEditor) return;
+    if (d.type === 'ready') {
+      if (pendingCode != null) { sandbox.contentWindow.postMessage({ __run: pendingCode }, '*'); pendingCode = null; }
+    } else if (d.type === 'done') {
+      setRunning(false);
+    } else print(d.type, d.text);
+  });
+  $('run').onclick = run;
+  $('stop').onclick = stop;
+  $('clear').onclick = () => { consoleEl.textContent = ''; };
+
+  /* ---------- files ---------- */
+  const hasFS = 'showOpenFilePicker' in window;
+  const types = [{ description: 'JavaScript', accept: { 'text/javascript': ['.js', '.mjs'] } }];
+
+  function confirmDiscard() {
+    return !dirty || confirm('保存していない変更があります。破棄しますか？');
+  }
+  function load(text, handle, name) {
+    code.value = text; fileHandle = handle; fileName = name; dirty = false;
+    setTitle(); updateGutter(); updatePos(); saveDraft();
+  }
+  async function openFile() {
+    if (!confirmDiscard()) return;
+    try {
+      if (hasFS) {
+        const [h] = await showOpenFilePicker({ types });
+        const f = await h.getFile();
+        load(await f.text(), h, f.name);
+      } else {
+        const inp = document.createElement('input');
+        inp.type = 'file'; inp.accept = '.js,.mjs,text/javascript';
+        inp.onchange = async () => { const f = inp.files[0]; if (f) load(await f.text(), null, f.name); };
+        inp.click();
+      }
+    } catch (err) { if (err.name !== 'AbortError') print('error', '開けませんでした: ' + err.message); }
+  }
+  async function save(forceAs) {
+    try {
+      if (hasFS) {
+        if (!fileHandle || forceAs) {
+          fileHandle = await showSaveFilePicker({ types, suggestedName: fileName || 'script.js' });
+          fileName = fileHandle.name;
+        }
+        const w = await fileHandle.createWritable();
+        await w.write(code.value); await w.close();
+      } else {
+        fileName = fileName || prompt('ファイル名', 'script.js');
+        if (!fileName) return;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([code.value], { type: 'text/javascript' }));
+        a.download = fileName; a.click(); URL.revokeObjectURL(a.href);
+      }
+      dirty = false; setTitle();
+      print('sys', '保存しました: ' + fileName);
+    } catch (err) { if (err.name !== 'AbortError') print('error', '保存できませんでした: ' + err.message); }
+  }
+  $('open').onclick = openFile;
+  $('save').onclick = () => save(false);
+  $('saveAs').onclick = () => save(true);
+  $('new').onclick = () => { if (confirmDiscard()) { stop(); load('', null, null); code.focus(); } };
+
+  window.addEventListener('beforeunload', e => { if (dirty && !fileHandle) { e.preventDefault(); e.returnValue = ''; } });
+
+  /* ---------- PWA ---------- */
+  // OSの「ファイルを開く」から起動された場合
+  if ('launchQueue' in window) {
+    launchQueue.setConsumer(async p => {
+      if (!p.files.length) return;
+      const h = p.files[0], f = await h.getFile();
+      load(await f.text(), h, f.name);
+    });
+  }
+  let deferred = null;
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault(); deferred = e; $('install').hidden = false;
+  });
+  $('install').onclick = async () => {
+    if (!deferred) return;
+    deferred.prompt(); await deferred.userChoice; deferred = null; $('install').hidden = true;
+  };
+  window.addEventListener('appinstalled', () => { $('install').hidden = true; });
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+
+  /* ---------- init ---------- */
+  let draft = null;
+  try { draft = localStorage.getItem(DRAFT_KEY); } catch {}
+  code.value = draft != null ? draft : SAMPLE;
+  updateGutter(); updatePos(); setTitle();
+  if (draft == null) consoleEl.innerHTML = '<div class="empty">「実行」を押すと、ここに console.log の結果が表示されます。</div>';
+})();
+</script>
+</body>
+</html>
