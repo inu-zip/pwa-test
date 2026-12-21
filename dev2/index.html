@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SB3 Receiver</title>
+  <link rel="manifest" href="./manifest.json">
+</head>
+<body style="font-family: sans-serif; padding: 20px;">
+  <h2>SB3 共有レシーバー</h2>
+  <p id="status">待機中...（アドレスバー右端からこのアプリをインストールしてください）</p>
+  <div id="downloadArea"></div>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js');
+    }
+
+    async function checkSharedFile() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('shared') === '1') {
+        const status = document.getElementById('status');
+        status.textContent = '共有ファイルを受信しました。取り出し中...';
+
+        const cache = await caches.open('share-target-cache');
+        const response = await cache.match('/shared-file');
+
+        if (response) {
+          const blob = await response.blob();
+          const filename = decodeURIComponent(response.headers.get('X-Filename') || 'project.sb3');
+          const url = URL.createObjectURL(blob);
+
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          a.textContent = `手動ダウンロード: ${filename}`;
+          a.style.cssText = 'display:inline-block; padding:12px 20px; background:#4d97ff; color:#fff; text-decoration:none; border-radius:6px; font-weight:bold;';
+          document.getElementById('downloadArea').appendChild(a);
+
+          // 自動ダウンロード実行
+          a.click();
+          status.textContent = `完了: ${filename} をダウンロードしました。`;
+          await cache.delete('/shared-file');
+        } else {
+          status.textContent = 'エラー: キャッシュからファイルが見つかりませんでした。';
+        }
+      }
+    }
+    window.addEventListener('DOMContentLoaded', checkSharedFile);
+  </script>
+</body>
+</html>
