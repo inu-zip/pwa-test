@@ -5,18 +5,20 @@
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#4d97ff",
-  "icons": [
+    "icons": [
     {
-      "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADAAQMAAABoEv5EAAAAA1BMVEUAgACc+aWRAAAAH0lEQVRYhe3BMQEAAADCoPVPbQ0PoAAAAAAAAAAAwGcYAAAB7y5Z7wAAAABJRU5ErkJggg==",
+      "src": "./icon-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAAAAIAAQMAAADOtka5AAAAA1BMVEUAgACc+aWRAAAANklEQVR42u3BMQEAAADCoPVPbQ0PoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAeAMCcAABf1g1fAAAAABJRU5ErkJggg==",
+      "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png"
     }
   ],
+
+
   "share_target": {
     "action": "./share-receiver",
     "method": "POST",
